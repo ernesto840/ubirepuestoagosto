@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "27059723821",
+    "project_id": "ubirepuesto-eae6d",
+    "storage_bucket": "ubirepuesto-eae6d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:27059723821:android:b7a023c00ec265816562a4",
+        "android_client_info": {
+          "package_name": "com.example.ubirepuesto"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyASR7bCyaQsUw2X-QP7xXodRCAuf0JwENI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
