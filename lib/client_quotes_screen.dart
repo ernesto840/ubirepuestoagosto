@@ -1,42 +1,38 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:geolocator/geolocator.dart'; // Import geolocator for distance calculation
 
 class ClientQuotesScreen extends StatefulWidget {
-  const ClientQuotesScreen({super.key});
+  // Recibe el ID de la solicitud para saber qué ofertas escuchar
+  final String? requestId; // Made nullable
+
+  const ClientQuotesScreen({super.key, this.requestId}); // Updated constructor
 
   @override
   State<ClientQuotesScreen> createState() => _ClientQuotesScreenState();
 }
 
 class _ClientQuotesScreenState extends State<ClientQuotesScreen> {
-  late Stream<QuerySnapshot> _quotesStream;
-
-  @override
-  void initState() {
-    super.initState();
-    final user = FirebaseAuth.instance.currentUser;
-    if (user != null) {
-      _quotesStream = FirebaseFirestore.instance
-          .collection('quotes')
-          .where('clientId', isEqualTo: user.uid)
-          .orderBy('timestamp', descending: true)
-          .snapshots();
-    } else {
-      // Handle case where user is not logged in
-      _quotesStream = Stream.empty();
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Cotizaciones Recibidas'),
+        title: const Text('Ofertas Recibidas'),
       ),
       body: StreamBuilder<QuerySnapshot>(
-        stream: _quotesStream,
+        // --- LÓGICA CORREGIDA ---
+        // 1. Escucha la subcolección 'offers' DENTRO de la solicitud específica
+        stream: widget.requestId != null
+            ? FirebaseFirestore.instance
+                .collection('partRequests')
+                .doc(widget.requestId)
+                .collection('offers')
+                .orderBy('timestamp', descending: true)
+                .snapshots()
+            : FirebaseFirestore.instance // If requestId is null, fetch all quotes for the current user
+                .collection('quotes') // Assuming 'quotes' collection stores all quotes
+                .where('clientId', isEqualTo: 'current_user_id') // Replace with actual current user ID
+                .orderBy('timestamp', descending: true)
+                .snapshots(),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
@@ -48,99 +44,70 @@ class _ClientQuotesScreenState extends State<ClientQuotesScreen> {
 
           if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
             return const Center(
-              child: Text('Aún no has recibido cotizaciones para este repuesto.'),
+              child: Padding(
+                padding: EdgeInsets.all(16.0),
+                child: Text(
+                  'Aún no has recibido ofertas. Las tiendas cercanas han sido notificadas.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 18, color: Colors.grey),
+                ),
+              ),
             );
           }
 
-          final quotes = snapshot.data!.docs;
+          final offers = snapshot.data!.docs;
 
+          // 2. Construye la lista de ofertas recibidas
           return ListView.builder(
-            itemCount: quotes.length,
+            itemCount: offers.length,
             itemBuilder: (context, index) {
-              final quote = quotes[index].data() as Map<String, dynamic>;
-              final String storeId = quote['storeId'] ?? '';
-              final String requestId = quote['requestId'] ?? '';
+              final offer = offers[index].data() as Map<String, dynamic>;
+              final storeId = offer['storeId'] ?? '';
 
+              // Usamos un FutureBuilder para obtener los detalles de la tienda que hizo la oferta
               return FutureBuilder<DocumentSnapshot>(
                 future: FirebaseFirestore.instance.collection('stores').doc(storeId).get(),
                 builder: (context, storeSnapshot) {
-                  String storeName = 'Tienda Desconocida';
-                  double? storeLat, storeLon;
-
-                  if (storeSnapshot.connectionState == ConnectionState.done &&
-                      storeSnapshot.hasData &&
-                      storeSnapshot.data!.exists) {
-                    final storeData = storeSnapshot.data!;
-                    storeName = storeData['businessName'] ?? 'Tienda Desconocida';
-                    storeLat = storeData['latitude'] as double?; // Assuming latitude is stored as double
-                    storeLon = storeData['longitude'] as double?; // Assuming longitude is stored as double
-                  } else if (storeSnapshot.hasError) {
-                    storeName = 'Error al cargar tienda';
+                  if (!storeSnapshot.hasData) {
+                    return const ListTile(title: Text("Cargando tienda..."));
                   }
+                  
+                  final storeData = storeSnapshot.data!.data() as Map<String, dynamic>;
+                  final storeName = storeData['businessName'] ?? 'Tienda Desconocida';
 
-                  return FutureBuilder<DocumentSnapshot>(
-                    future: FirebaseFirestore.instance.collection('requests').doc(requestId).get(),
-                    builder: (context, requestSnapshot) {
-                      double? clientLat, clientLon;
-                      String distanceText = 'Distancia: N/A';
-
-                      if (requestSnapshot.connectionState == ConnectionState.done &&
-                          requestSnapshot.hasData &&
-                          requestSnapshot.data!.exists) {
-                        final requestData = requestSnapshot.data!;
-                        clientLat = requestData['latitude'] as double?;
-                        clientLon = requestData['longitude'] as double?;
-
-                        if (storeLat != null && storeLon != null &&
-                            clientLat != null && clientLon != null) {
-                          double distanceInMeters = Geolocator.distanceBetween(
-                            clientLat, clientLon, storeLat, storeLon,
-                          );
-                          distanceText = 'Distancia: ${(distanceInMeters / 1000).toStringAsFixed(2)} km';
-                        } else {
-                          distanceText = 'Distancia: Ubicación no disponible';
-                        }
-                      } else if (requestSnapshot.hasError) {
-                        distanceText = 'Distancia: Error al cargar solicitud';
-                      }
-
-                      return Card(
-                        margin: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-                        child: Padding(
-                          padding: const EdgeInsets.all(16.0),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                storeName,
-                                style: const TextStyle(
-                                  fontSize: 18.0,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(height: 8.0),
-                              Text('Repuesto: ${quote['partName'] ?? 'N/A'}'),
-                              Text('Precio: \$${(quote['price'] ?? 0.0).toStringAsFixed(2)}'),
-                              Text('Disponibilidad: ${quote['availability'] ?? 'N/A'}'),
-                              Text('Tiempo de entrega: ${quote['deliveryTime'] ?? 'N/A'}'),
-                              Text(distanceText), // Display calculated distance
-                              if (quote['description'] != null && quote['description']!.isNotEmpty)
-                                Text('Descripción: ${quote['description']}'),
-                              const SizedBox(height: 16.0),
-                              Align(
-                                alignment: Alignment.bottomRight,
-                                child: ElevatedButton(
-                                  onPressed: () {
-                                    // TODO: Implement buy action - navigate to chat with store or directly purchase
-                                  },
-                                  child: const Text('Comprar'),
-                                ),
-                              ),
-                            ],
+                  return Card(
+                    margin: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16.0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            storeName,
+                            style: const TextStyle(
+                              fontSize: 18.0,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
-                        ),
-                      );
-                    },
+                          const SizedBox(height: 8.0),
+                          Text('Precio: \$${(offer['price'] ?? 0.0).toStringAsFixed(2)}'),
+                          Text('Disponibilidad: ${offer['availability'] ?? 'N/A'}'),
+                          Text('Tiempo de entrega: ${offer['deliveryTime'] ?? 'N/A'}'),
+                          if (offer['description'] != null && offer['description']!.isNotEmpty)
+                            Text('Descripción: ${offer['description']}'),
+                          const SizedBox(height: 16.0),
+                          Align(
+                            alignment: Alignment.bottomRight,
+                            child: ElevatedButton(
+                              onPressed: () {
+                                // TODO: Implementar acción de compra o contacto
+                              },
+                              child: const Text('Contactar Tienda'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   );
                 },
               );

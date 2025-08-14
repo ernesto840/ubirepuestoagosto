@@ -1,11 +1,10 @@
-import 'package:flutter/material.dart';
-import 'package:ubirepuesto/quotation_history_screen.dart'; // Import QuotationHistoryScreen
+// profile_screen.dart (Versión Corregida)
 
-enum UserRole {
-  client,
-  store,
-  unknown,
-}
+import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:ubirepuesto/user_role.dart'; // Importa el enum desde su nuevo archivo
+import 'package:ubirepuesto/quotation_history_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final UserRole userRole;
@@ -16,61 +15,26 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  // Controllers for text fields
-  final TextEditingController _nameController = TextEditingController();
-  final TextEditingController _emailController = TextEditingController();
-  final TextEditingController _phoneController = TextEditingController();
-  final TextEditingController _businessNameController = TextEditingController();
-  final TextEditingController _locationController = TextEditingController();
-  final TextEditingController _rubroController = TextEditingController(); // For simplicity, using text for now
-  final TextEditingController _brandsController = TextEditingController(); // For simplicity, using text for now
-
-  bool _isEditing = false;
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    _emailController.dispose();
-    _phoneController.dispose();
-    _businessNameController.dispose();
-    _locationController.dispose();
-    _rubroController.dispose();
-    _brandsController.dispose();
-    super.dispose();
-  }
+  // Usamos un Future para cargar los datos una sola vez
+  late Future<DocumentSnapshot> _userDataFuture;
 
   @override
   void initState() {
     super.initState();
-    // Load initial data based on user role passed from constructor
-    _loadUserData();
+    _userDataFuture = _fetchUserData();
   }
 
-  void _loadUserData() {
-    // This is a placeholder. You would load real data here based on widget.userRole.
-    if (widget.userRole == UserRole.client) {
-      _nameController.text = 'John Doe';
-      _emailController.text = 'john.doe@example.com';
-      _phoneController.text = '+1234567890';
-    } else if (widget.userRole == UserRole.store) {
-      _businessNameController.text = 'Auto Parts Store';
-      _emailController.text = 'store@example.com';
-      _phoneController.text = '+0987654321';
-      _locationController.text = '123 Main St';
-      _rubroController.text = 'Engine Parts';
-      _brandsController.text = 'Toyota, Honda';
+  // Función que obtiene los datos del usuario desde Firestore
+  Future<DocumentSnapshot> _fetchUserData() {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      // Si no hay usuario, retorna un Future con error
+      return Future.error('Usuario no autenticado.');
     }
-  }
 
-  void _toggleEditing() {
-    setState(() {
-      _isEditing = !_isEditing;
-    });
-  }
-
-  void _saveProfile() {
-    // Logic to save the profile data would go here
-    _toggleEditing();
+    // Determina de qué colección cargar los datos
+    String collectionPath = widget.userRole == UserRole.client ? 'clients' : 'stores';
+    return FirebaseFirestore.instance.collection(collectionPath).doc(user.uid).get();
   }
 
   @override
@@ -79,89 +43,67 @@ class _ProfileScreenState extends State<ProfileScreen> {
       appBar: AppBar(
         title: const Text('Perfil'),
         actions: [
-          IconButton(
-            icon: Icon(_isEditing ? Icons.save : Icons.edit),
-            onPressed: _isEditing ? _saveProfile : _toggleEditing,
-          ),
+          // El botón de editar se podría añadir dentro del FutureBuilder
+          // cuando los datos ya se hayan cargado.
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: ListView(
-          children: [
-            if (widget.userRole == UserRole.client) ...[
-              TextField(
-                controller: _nameController,
-                decoration: const InputDecoration(labelText: 'Nombre completo'),
-                enabled: _isEditing,
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _emailController,
-                decoration: const InputDecoration(labelText: 'Correo electrónico'),
-                enabled: _isEditing,
-                keyboardType: TextInputType.emailAddress,
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _phoneController,
-                decoration: const InputDecoration(labelText: 'Número de teléfono'),
-                enabled: _isEditing,
-                keyboardType: TextInputType.phone,
-              ),
-            ] else if (widget.userRole == UserRole.store) ...[
-              TextField(
-                controller: _businessNameController,
-                decoration: const InputDecoration(labelText: 'Nombre del negocio'),
-                enabled: _isEditing,
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _emailController,
-                decoration: const InputDecoration(labelText: 'Correo electrónico'),
-                enabled: _isEditing,
-                keyboardType: TextInputType.emailAddress,
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _phoneController,
-                decoration: const InputDecoration(labelText: 'Número de teléfono'),
-                enabled: _isEditing,
-                keyboardType: TextInputType.phone,
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _locationController,
-                decoration: const InputDecoration(labelText: 'Ubicación (GPS)'),
-                enabled: _isEditing,
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _rubroController,
-                decoration: const InputDecoration(labelText: 'Rubro de repuestos'),
-                enabled: _isEditing,
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _brandsController,
-                decoration: const InputDecoration(labelText: 'Marcas que maneja'),
-                enabled: _isEditing,
-              ),
-            ],
-            const SizedBox(height: 30),
-            ElevatedButton(
-              onPressed: () {
-                // Navigate to QuotationHistoryScreen
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => QuotationHistoryScreen(userRole: widget.userRole)),
-                );
-              },
-              child: const Text('Ver Historial de Cotizaciones'),
-            ),
-          ],
-        ),
+      // FutureBuilder es la forma correcta de manejar datos asíncronos
+      body: FutureBuilder<DocumentSnapshot>(
+        future: _userDataFuture,
+        builder: (context, snapshot) {
+          // 1. Muestra un indicador de carga mientras espera los datos
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          // 2. Muestra un error si algo falló
+          if (snapshot.hasError || !snapshot.hasData || !snapshot.data!.exists) {
+            return const Center(child: Text('No se pudieron cargar los datos del perfil.'));
+          }
+
+          // 3. Si los datos llegaron correctamente, los muestra
+          final userData = snapshot.data!.data() as Map<String, dynamic>;
+
+          // Ahora puedes usar los datos para llenar los campos
+          // Por ejemplo:
+          final email = userData['email'] ?? 'No disponible';
+          final phone = userData['phone'] ?? 'No disponible';
+
+          if (widget.userRole == UserRole.client) {
+            final fullName = userData['fullName'] ?? 'No disponible';
+            return _buildClientProfile(fullName, email, phone);
+          } else {
+            final businessName = userData['businessName'] ?? 'No disponible';
+            return _buildStoreProfile(businessName, email, phone);
+          }
+        },
       ),
+    );
+  }
+
+  // Widget para construir el perfil del cliente
+  Widget _buildClientProfile(String name, String email, String phone) {
+    return ListView(
+      padding: const EdgeInsets.all(16.0),
+      children: [
+        ListTile(title: const Text('Nombre Completo'), subtitle: Text(name)),
+        ListTile(title: const Text('Correo Electrónico'), subtitle: Text(email)),
+        ListTile(title: const Text('Teléfono'), subtitle: Text(phone)),
+        // Puedes añadir más campos y la lógica de edición aquí
+      ],
+    );
+  }
+
+  // Widget para construir el perfil de la tienda
+  Widget _buildStoreProfile(String businessName, String email, String phone) {
+    return ListView(
+      padding: const EdgeInsets.all(16.0),
+      children: [
+        ListTile(title: const Text('Nombre del Negocio'), subtitle: Text(businessName)),
+        ListTile(title: const Text('Correo Electrónico'), subtitle: Text(email)),
+        ListTile(title: const Text('Teléfono'), subtitle: Text(phone)),
+        // Puedes añadir más campos y la lógica de edición aquí
+      ],
     );
   }
 }

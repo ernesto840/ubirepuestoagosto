@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 class QuickResponseScreen extends StatefulWidget {
   final String requestId;
@@ -23,6 +23,7 @@ class QuickResponseScreen extends StatefulWidget {
 }
 
 class _QuickResponseScreenState extends State<QuickResponseScreen> {
+  final _formKey = GlobalKey<FormState>();
   final TextEditingController _priceController = TextEditingController();
   final TextEditingController _availabilityController = TextEditingController();
   final TextEditingController _deliveryTimeController = TextEditingController();
@@ -37,42 +38,29 @@ class _QuickResponseScreenState extends State<QuickResponseScreen> {
     super.dispose();
   }
 
-  void _sendQuote() async {
-    if (!mounted) return;
-
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Error: Usuario no autenticado.')),
-      );
+  Future<void> _sendQuote() async {
+    if (!_formKey.currentState!.validate()) {
       return;
     }
 
-    if (_priceController.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Por favor, ingresa el precio.')),
-      );
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Error: Usuario no autenticado.')),
+        );
+      }
       return;
     }
 
     try {
-      // Fetch the original request to get the clientId
-      DocumentSnapshot requestDoc = await FirebaseFirestore.instance.collection('requests').doc(widget.requestId).get();
-
-      if (!requestDoc.exists) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Error: Solicitud original no encontrada.')),
-          );
-        }
-        return;
-      }
-
-      String clientId = requestDoc.get('clientId');
-
-      await FirebaseFirestore.instance.collection('quotes').add({
+      await FirebaseFirestore.instance
+          .collection('partRequests')
+          .doc(widget.requestId)
+          .collection('offers')
+          .add({
+        'storeId': user.uid,
         'requestId': widget.requestId,
-        'clientId': clientId, // Save the clientId from the original request
         'partName': widget.partName,
         'carMake': widget.carMake,
         'carModel': widget.carModel,
@@ -81,20 +69,20 @@ class _QuickResponseScreenState extends State<QuickResponseScreen> {
         'availability': _availabilityController.text.trim(),
         'deliveryTime': _deliveryTimeController.text.trim(),
         'description': _descriptionController.text.trim(),
-        'storeId': user.uid,
         'timestamp': FieldValue.serverTimestamp(),
+        'status': 'offered',
       });
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Cotización enviada exitosamente!')),
+          const SnackBar(content: Text('¡Oferta enviada con éxito!')),
         );
-        Navigator.pop(context);
+        Navigator.of(context).pop(); // Go back to the previous screen
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error al enviar cotización: $e')),
+          SnackBar(content: Text('Error al enviar oferta: $e')),
         );
       }
     }
@@ -104,62 +92,75 @@ class _QuickResponseScreenState extends State<QuickResponseScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Responder Cotización'),
+        title: const Text('Responder Solicitud'),
       ),
       body: Padding(
         padding: const EdgeInsets.all(16.0),
-        child: ListView(
-          children: [
-            Text(
-              'Solicitud de Repuesto: ${widget.partName}',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            Text('Vehículo: ${widget.carMake} ${widget.carModel} (${widget.carYear})'),
-            const SizedBox(height: 20),
-            TextField(
-              controller: _priceController,
-              decoration: const InputDecoration(
-                labelText: 'Precio de la cotización',
-                border: OutlineInputBorder(),
+        child: Form(
+          key: _formKey,
+          child: ListView(
+            children: [
+              Text(
+                'Solicitud para: ${widget.partName}',
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
-              keyboardType: TextInputType.number,
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _availabilityController,
-              decoration: const InputDecoration(
-                labelText: 'Disponibilidad (ej. En stock, Bajo pedido)',
-                border: OutlineInputBorder(),
+              Text(
+                'Vehículo: ${widget.carMake} ${widget.carModel} (${widget.carYear})',
+                style: const TextStyle(fontSize: 16),
               ),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _deliveryTimeController,
-              decoration: const InputDecoration(
-                labelText: 'Tiempo de entrega (ej. 2-3 días, Inmediata)',
-                border: OutlineInputBorder(),
+              const SizedBox(height: 24),
+              TextFormField(
+                controller: _priceController,
+                decoration: const InputDecoration(labelText: 'Precio de la oferta', border: OutlineInputBorder()),
+                keyboardType: TextInputType.number,
+                validator: (value) {
+                  if (value == null || value.isEmpty) {
+                    return 'Por favor ingresa un precio.';
+                  }
+                  if (double.tryParse(value) == null) {
+                    return 'Por favor ingresa un número válido.';
+                  }
+                  return null;
+                },
               ),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _descriptionController,
-              decoration: const InputDecoration(
-                labelText: 'Descripción Opcional',
-                border: OutlineInputBorder(),
-                alignLabelWithHint: true,
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _availabilityController,
+                decoration: const InputDecoration(labelText: 'Disponibilidad (Ej: Inmediata, 2-3 días)', border: OutlineInputBorder()),
+                validator: (value) {
+                  if (value == null || value.isEmpty) {
+                    return 'Por favor ingresa la disponibilidad.';
+                  }
+                  return null;
+                },
               ),
-              maxLines: 3,
-            ),
-            const SizedBox(height: 30),
-            ElevatedButton(
-              onPressed: _sendQuote,
-              style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 15),
-                textStyle: const TextStyle(fontSize: 18),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _deliveryTimeController,
+                decoration: const InputDecoration(labelText: 'Tiempo de entrega (Ej: 1 hora, 1 día)', border: OutlineInputBorder()),
+                validator: (value) {
+                  if (value == null || value.isEmpty) {
+                    return 'Por favor ingresa el tiempo de entrega.';
+                  }
+                  return null;
+                },
               ),
-              child: const Text('Enviar Cotización'),
-            ),
-          ],
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _descriptionController,
+                decoration: const InputDecoration(labelText: 'Comentarios adicionales (opcional)', border: OutlineInputBorder()),
+                maxLines: 3,
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton(
+                onPressed: _sendQuote,
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 16.0),
+                ),
+                child: const Text('Enviar Oferta', style: TextStyle(fontSize: 18.0)),
+              ),
+            ],
+          ),
         ),
       ),
     );

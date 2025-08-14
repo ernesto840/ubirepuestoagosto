@@ -33,9 +33,14 @@ class _LoginScreenState extends State<LoginScreen> {
           password: _passwordController.text,
         );
 
+        if (!mounted) return;
+
         // Determine user role and navigate
         String? userRole;
         DocumentSnapshot clientDoc = await FirebaseFirestore.instance.collection('clients').doc(userCredential.user!.uid).get();
+
+        if (!mounted) return;
+
         if (clientDoc.exists) {
           userRole = clientDoc.get('role');
         }
@@ -51,6 +56,9 @@ class _LoginScreenState extends State<LoginScreen> {
         } else {
           // If not a client, check if they are a store
           DocumentSnapshot storeDoc = await FirebaseFirestore.instance.collection('stores').doc(userCredential.user!.uid).get();
+
+          if (!mounted) return;
+
           if (storeDoc.exists) {
             userRole = storeDoc.get('role');
           }
@@ -68,6 +76,7 @@ class _LoginScreenState extends State<LoginScreen> {
               const SnackBar(content: Text('Error: Rol de usuario no encontrado. Contacte al soporte.')),
             );
             await FirebaseAuth.instance.signOut(); // Log out the user if role is ambiguous
+            if (!mounted) return;
           }
         }
       } on FirebaseAuthException catch (e) {
@@ -79,10 +88,12 @@ class _LoginScreenState extends State<LoginScreen> {
         } else {
           message = 'Error de inicio de sesión: ${e.message}';
         }
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(message)),
         );
       } catch (e) {
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Ocurrió un error inesperado: $e')),
         );

@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:ubirepuesto/profile_screen.dart'; // Import UserRole enum from profile_screen.dart
+import 'package:ubirepuesto/profile_screen.dart'; // Import ProfileScreen
+import 'package:ubirepuesto/user_role.dart'; // Import UserRole enum
 
 class QuotationHistoryScreen extends StatefulWidget {
   final UserRole userRole;
