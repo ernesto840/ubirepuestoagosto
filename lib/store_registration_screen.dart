@@ -68,30 +68,9 @@ class _StoreRegistrationScreenState extends State<StoreRegistrationScreen> {
     }
 
     _currentPosition = await Geolocator.getCurrentPosition(
-      desiredAccuracy: LocationAccuracy.high, // This is the deprecated line
-      // Correct way to use it with settings:
-      // locationSettings: AndroidSettings(
-      //   accuracy: LocationAccuracy.high,
-      //   forceLocationManager: true,
-      //   intervalDuration: const Duration(seconds: 10),
-      //   //(Optional) set foreground notification config to keep the app alive
-      //   //when going into the background
-      //   foregroundNotificationConfig: const ForegroundNotificationConfig(
-      //     notificationText:
-      //         "Aplicación ejecutándose en segundo plano, recibiendo la ubicación",
-      //     notificationTitle: "Ejecutando Ubirepuesto",
-      //     enableWakeLock: true,
-      //   )
-      // ),
-      // locationSettings: AppleSettings(
-      //   accuracy: LocationAccuracy.high,
-      //   activityType: ActivityType.fitness,
-      //   distanceFilter: 100,
-      //   pauseLocationUpdatesAutomatically: true,
-      //   // Only set to true if our app will be started in the background.
-      //   showBackgroundLocationIndicator: false,
-      // ),
-    );
+        locationSettings: const LocationSettings(
+      accuracy: LocationAccuracy.high,
+    ));
     _addressController.text = 'Lat: ${_currentPosition!.latitude.toStringAsFixed(4)}, Lon: ${_currentPosition!.longitude.toStringAsFixed(4)}'; // Update address field with coordinates
     setState(() {}); // Update the UI to show location is obtained
   }
@@ -467,7 +446,7 @@ class _StoreRegistrationScreenState extends State<StoreRegistrationScreen> {
                   ),
                   child: const Text(
                     'Registrarse',
-                    style: TextStyle(fontSize: 18, color: Colors.black),
+                    style: TextStyle(fontSize: 18, color: Colors.white),
                   ),
                 ),
               ),
